@@ -51,7 +51,8 @@ _VENDOR = None
 
 
 def vendor_dir():
-    """Where a local copy of PDF.js lives. TeX Live ships one (figput package), so no download is needed."""
+    """Where a local copy of PDF.js lives: vendor/ beside this file (PDF.js 3.11), else the old copy TeX Live
+    ships (figput package), which the viewer uses only when it cannot reach the CDN."""
     global _VENDOR
     if _VENDOR is None:
         cands = [os.path.join(TOOL_DIR, "vendor")]

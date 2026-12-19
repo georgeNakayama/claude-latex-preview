@@ -78,8 +78,10 @@ body.boxmode .page { cursor: crosshair; }
 .mark.pending { background: rgba(31, 95, 191, .28); }
 .mark.region.pending { border: 2px dashed var(--accent); background: rgba(31, 95, 191, .10); }
 .mark.focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-.badge { position: absolute; transform: translate(-50%, -100%); min-width: 18px; height: 18px; padding: 0 5px;
-  border-radius: 9px; font: 600 11px/18px var(--ui); color: #fff; text-align: center; pointer-events: auto; cursor: pointer; }
+.badge { position: absolute; transform: translate(-50%, -100%); min-width: 14px; height: 14px; padding: 0 4px;
+  border-radius: 7px; font: 600 9.5px/14px var(--ui); color: #fff; text-align: center; pointer-events: auto; cursor: pointer;
+  opacity: .7; transform-origin: 50% 100%; transition: opacity .12s, transform .12s; }
+.badge:hover, .badge.focus { opacity: 1; transform: translate(-50%, -100%) scale(1.3); z-index: 1; }
 .badge.open { background: #b98700; } .badge.sent { background: var(--sent); }
 .draft { position: absolute; border: 2px dashed var(--accent); background: rgba(31, 95, 191, .10); z-index: 4; pointer-events: none; }
 
@@ -94,6 +96,7 @@ body.boxmode .page { cursor: crosshair; }
   background: var(--desk); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 #pop .row { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 8px; }
 #pop .hint { margin-right: auto; color: var(--muted); font-size: 11px; }
+#pop .row button { white-space: nowrap; }
 
 #side { position: relative; flex: none; width: 300px; min-width: 180px; max-width: 75vw; border-left: 1px solid var(--line);
   background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
@@ -170,9 +173,15 @@ body.resizing .textLayer { pointer-events: none; }
       var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
     });
   }
-  // Prefer the copy of PDF.js on this machine (TeX Live ships one); fall back to the CDN.
-  loadScript("/vendor/pdf.js").then(function () { return "/vendor/pdf.worker.min.js"; })
-    .catch(function () { return loadScript(CDN + "pdf.min.js").then(function () { return CDN + "pdf.worker.min.js"; }); })
+  function fromCdn() { return loadScript(CDN + "pdf.min.js").then(function () { return CDN + "pdf.worker.min.js"; }); }
+  // Use the copy of PDF.js that comes with this tool (vendor/). Without it the server offers the old copy TeX Live
+  // ships (2.0), which turns math letters in quoted text into wrong characters: then prefer the CDN and keep the
+  // old copy only for when the CDN cannot be reached.
+  loadScript("/vendor/pdf.js").then(function () {
+    var lib = window.pdfjsLib || window["pdfjs-dist/build/pdf"];
+    if (parseInt(lib.version, 10) >= 3) return "/vendor/pdf.worker.min.js";
+    return fromCdn().catch(function () { return "/vendor/pdf.worker.min.js"; });
+  }, fromCdn)
     .then(start)
     .catch(function () {
       $("statustext").textContent = "Could not load the PDF viewer library.";
@@ -329,7 +338,7 @@ function start(workerSrc) {
         p.marks.appendChild(m);
       });
       var r0 = c.rects[0], b = document.createElement("div");
-      b.className = "badge " + c.status; b.textContent = c.id;
+      b.className = "badge " + c.status + (S.focus === c.id ? " focus" : ""); b.textContent = c.id;
       b.style.left = r0.x * 100 + "%"; b.style.top = r0.y * 100 + "%";
       b.title = c.note; b.onclick = function () { focusComment(c.id, false); };
       p.marks.appendChild(b);
@@ -359,11 +368,14 @@ function start(workerSrc) {
       if (c.source && c.source.file) { var s = document.createElement("div"); s.className = "src"; s.textContent = c.source.file + ":" + c.source.line; d.appendChild(s); }
       if (c.status !== "done") {
         var acts = document.createElement("div"); acts.className = "acts";
+        var ed = document.createElement("button"); ed.textContent = "Edit"; ed.title = "Change this comment's text (double-click the card does the same)";
+        ed.onclick = function (e) { e.stopPropagation(); editComment(c); };
+        acts.appendChild(ed);
         var del = document.createElement("button"); del.textContent = "Delete";
         del.onclick = function (e) { e.stopPropagation(); api("DELETE", "/api/comments/" + c.id).then(loadComments); };
         acts.appendChild(del); d.appendChild(acts);
       }
-      d.onclick = function () { focusComment(c.id, true); };
+      d.onclick = function (e) { if (e.detail >= 2) editComment(c); else focusComment(c.id, true); };
       list.appendChild(d);
     });
     $("empty").style.display = here.length ? "none" : "block";
@@ -375,11 +387,26 @@ function start(workerSrc) {
   function focusComment(id, scrollPage) {
     S.focus = id; drawMarks(); drawList();
     var c = S.comments.find(function (x) { return x.id === id; }); if (!c) return;
-    showSide();
+    showSide(); revealCard();
     var p = pagesNow()[c.page - 1];
     if (scrollPage && p && c.rects && c.rects.length) {
       scroller.scrollTo({ top: p.el.offsetTop + c.rects[0].y * p.el.offsetHeight - scroller.clientHeight / 3, behavior: "smooth" });
     }
+  }
+  // Scroll the list so the selected comment's card is in view (a card already in full view stays where it is).
+  function revealCard() {
+    var list = $("list"), card = list.querySelector(".c.focus"); if (!card) return;
+    var a = card.getBoundingClientRect(), b = list.getBoundingClientRect();
+    if (a.top >= b.top && a.bottom <= b.bottom) return;
+    list.scrollTo({ top: list.scrollTop + a.top - b.top - Math.max(8, (b.height - a.height) / 2), behavior: "smooth" });
+  }
+  // Reopen the comment box on a saved comment so its text can be changed.
+  function editComment(c) {
+    if (c.status === "done" || docOf(c) !== S.cur) return;
+    S.focus = c.id; drawList(); showSide(); revealCard();
+    var p = pagesNow()[c.page - 1];
+    if (p && c.rects && c.rects.length) scroller.scrollTop = p.el.offsetTop + c.rects[0].y * p.el.offsetHeight - scroller.clientHeight / 3;
+    openPop({ kind: c.kind, page: c.page, rects: c.rects || [], text: c.text, editId: c.id, note: c.note || "", wasSent: c.status === "sent" });
   }
   function loadComments() {
     return api("GET", "/api/comments").then(function (list) { S.comments = list; drawMarks(); drawList(); });
@@ -434,10 +461,11 @@ function start(workerSrc) {
     var pop = $("pop"), d = document.querySelector(".draft"); if (d) d.remove();
     $("popwhat").textContent = pending.text ? "“" + pending.text.slice(0, 160) + (pending.text.length > 160 ? "…" : "") + "”"
       : "Boxed area on page " + pending.page;
-    $("note").value = "";
+    $("note").value = pending.note || "";
+    $("save").textContent = pending.editId ? "Save changes" : "Save";
     pop.style.display = "block";
     showSide(); drawMarks(); placePop();
-    $("note").focus();
+    $("note").focus(); $("note").setSelectionRange($("note").value.length, $("note").value.length);
   }
   // Put the comment box just under its passage (above when there is no room). Runs again after every re-render,
   // because opening the panel re-fits the page and the passage moves.
@@ -463,6 +491,15 @@ function start(workerSrc) {
     var pd = S.pending, note = $("note").value.trim();
     if (!pd) return;
     if (!note) { $("note").focus(); return; }
+    if (pd.editId) {
+      if (note === pd.note) { closePop(); return; }
+      // A comment that was already sent goes back to "not sent", so the new text reaches Claude with the next Send.
+      var patch = { note: note }; if (pd.wasSent) patch.status = "open";
+      api("POST", "/api/comments/" + pd.editId, patch).then(function () {
+        closePop(); S.focus = pd.editId; return loadComments();
+      }).then(function () { revealCard(); toast(pd.wasSent ? "Changed. Press Send to Claude to send the new text." : "Changed."); });
+      return;
+    }
     var p = pagesNow()[pd.page - 1];
     api("POST", "/api/comments", { doc: S.cur, page: pd.page, rects: pd.rects, text: pd.text, note: note, kind: pd.kind,
       page_w: p.w, page_h: p.h, crop: crop(p, pd.rects) }).then(function (c) {

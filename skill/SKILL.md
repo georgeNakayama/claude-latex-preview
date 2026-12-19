@@ -7,7 +7,7 @@ When the user says "open up the preview" (or "open the preview", "show the previ
 
 How the work goes: the user reads the PDF in the side pane and marks what should change; Claude edits the `.tex`. The `.tex` files are the only source of truth.
 
-Tool: `~/.claude/tools/latex-preview/server.py` (Python standard library only) with `viewer.html` beside it. It needs `latexmk` and `synctex`, which ship with TeX Live / MacTeX. PDF.js is served from the copy TeX Live ships (figput package); the viewer falls back to cdnjs if that copy is missing. The server listens on 127.0.0.1 only.
+Tool: `~/.claude/tools/latex-preview/server.py` (Python standard library only) with `viewer.html` beside it. It needs `latexmk` and `synctex`, which ship with TeX Live / MacTeX. PDF.js 3.11 comes with the tool (`vendor/`), so the preview works offline. An install without that folder uses cdnjs, and only when that cannot be reached the old copy TeX Live ships (figput package), which garbles math letters in quoted text. The server listens on 127.0.0.1 only.
 
 ## Start it
 
@@ -51,7 +51,7 @@ Monitor(description: "comments sent from the LaTeX side preview",
 - The compiled PDF, page for page, refreshed about a second after any source file changes. The scroll position is kept.
 - **Text**: select any text, press the **Comment** button that appears beside the selection, type what should change, press Enter. Selecting alone opens nothing, so text can be selected just to read or copy it.
 - **Box**: switch to Box (or hold Option and drag) to draw a rectangle over anything — a plot, an equation, a table, white space.
-- A numbered list of comments in a side panel, and a **Send to Claude** button. The panel is closed when the page loads; it opens when the user presses **Comment** on a selection, draws a box, clicks a comment's number on the page, or presses the **Comments** button (which also closes it). Yellow marks are not yet sent, blue are sent, done ones leave the page and stay in the list with Claude's reply.
+- A numbered list of comments in a side panel, and a **Send to Claude** button. A click on a comment's number on the page scrolls the list to that comment. **Edit** on a comment (or a double-click on it) reopens the comment box with its text; a comment that was already sent goes back to not sent when its text changes, so it reaches Claude again with the next Send. The panel is closed when the page loads; it opens when the user presses **Comment** on a selection, draws a box, clicks a comment's number on the page, or presses the **Comments** button (which also closes it). Yellow marks are not yet sent, blue are sent, done ones leave the page and stay in the list with Claude's reply.
 - A status line: page count and compile time, or the LaTeX error with file and line while the last good PDF stays on screen.
 - **Tabs**, when the server holds more than one document: one per document at the top left, with a status dot (green ok, yellow compiling, red error) and a count of comments not yet sent. Each tab keeps its own scroll position; the last tab used is remembered. The comment list shows the open tab's comments; **Send to Claude** sends the unsent comments of every tab.
 

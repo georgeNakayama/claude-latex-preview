@@ -35,7 +35,7 @@ The script copies two things into `~/.claude` and does nothing else:
 
 | What | Where |
 |---|---|
-| The tool (`server.py`, `viewer.html`) | `~/.claude/tools/latex-preview/` |
+| The tool (`server.py`, `viewer.html`, and PDF.js in `vendor/`) | `~/.claude/tools/latex-preview/` |
 | The skill that tells Claude how to use it | `~/.claude/skills/latex-preview/SKILL.md` |
 
 Run it again to update. To remove the preview, delete those two folders.
@@ -84,4 +84,5 @@ server.py done <id> --root <project> --reply "what changed"
 
 ## License
 
-MIT.
+MIT. The copy of [PDF.js](https://mozilla.github.io/pdf.js/) 3.11.174 in `tool/vendor/` is Mozilla's, under the Apache 2.0
+license (`tool/vendor/LICENSE-pdfjs.txt`).
