@@ -1,0 +1,4 @@
+.latex-preview/
+__pycache__/
+.DS_Store
+*.pdf

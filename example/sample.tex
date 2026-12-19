@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\usepackage[margin=1in]{geometry}
+\title{A Sample Document}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\section{Introduction}
+This file exists to try the side preview. Select any sentence in the PDF,
+press \emph{Comment}, and tell Claude what should change.
+
+\section{An equation}
+Draw a box over the equation to comment on it:
+\begin{equation}
+  \hat{x}(\omega) = \frac{P(\omega)}{P(\omega) + \sigma^2}\, y(\omega).
+\end{equation}
+
+\section{A table}
+\begin{center}
+\begin{tabular}{lrr}
+\hline
+Method & Time (s) & Speedup \\
+\hline
+Baseline & 80.0 & $1.0\times$ \\
+Ours & 10.0 & $8.0\times$ \\
+\hline
+\end{tabular}
+\end{center}
+
+\end{document}

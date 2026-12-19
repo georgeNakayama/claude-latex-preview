@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaTeX Preview</title>
+<style>
+:root {
+  --desk: #e9e7e3; --panel: #fbfaf8; --ink: #1c1b19; --muted: #6b675f; --line: #cfcac1;
+  --accent: #1f5fbf; --accent-ink: #ffffff;
+  --open: #f2b705; --sent: #2f7fdd; --done: #4a9d63; --err: #b3261e;
+  --ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --desk: #1b1a18; --panel: #262422; --ink: #ece9e3; --muted: #a39e94; --line: #45413b;
+          --accent: #6ea8ff; --accent-ink: #10131a; --err: #ff8a80; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 13px/1.45 var(--ui); color: var(--ink); background: var(--desk); display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 9px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+#doc { font-weight: 600; }
+[hidden] { display: none !important; }
+#tabs { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.tab { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-weight: 600; color: var(--muted);
+  background: transparent; border-color: transparent; }
+.tab:hover { border-color: var(--line); }
+.tab.on { color: var(--ink); background: var(--desk); border-color: var(--line); }
+.tab .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; }
+.tab .dot.compiling { background: var(--open); }
+.tab .dot.error { background: var(--err); }
+.tab .n { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #b98700; color: #fff;
+  font: 600 10px/16px var(--ui); text-align: center; }
+#status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+#status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); }
+#status.compiling .dot { background: var(--open); }
+#status.error .dot { background: var(--err); }
+#status.error { color: var(--err); }
+.grow { flex: 1; }
+.group { display: inline-flex; gap: 4px; align-items: center; }
+#zoomval { min-width: 44px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#errors { display: none; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--err);
+  padding: 8px 12px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; }
+#main { flex: 1; display: flex; min-height: 0; }
+#scroll { flex: 1; overflow: auto; padding: 16px 12px 60px; min-width: 0; }
+.docpages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.page { position: relative; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); flex: none; }
+.page canvas { display: block; }
+.pageno { position: absolute; left: 0; top: -14px; font-size: 10px; color: var(--muted); }
+
+/* PDF.js text layer */
+.textLayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: initial;
+  -webkit-text-size-adjust: none; text-size-adjust: none; transform-origin: 0 0; z-index: 2; }
+.textLayer > div, .textLayer span, .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text;
+  transform-origin: 0% 0%; }
+.textLayer span.markedContent { top: 0; height: 0; }
+.textLayer ::selection { background: rgba(31, 95, 191, .32); }
+body.boxmode .textLayer { pointer-events: none; }
+body.boxmode .page { cursor: crosshair; }
+
+.marks { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.mark { position: absolute; border-radius: 2px; mix-blend-mode: multiply; }
+.mark.open { background: rgba(242, 183, 5, .38); }
+.mark.sent { background: rgba(47, 127, 221, .28); }
+.mark.region { mix-blend-mode: normal; background: transparent; border: 2px solid; }
+.mark.region.open { border-color: var(--open); background: rgba(242, 183, 5, .12); }
+.mark.region.sent { border-color: var(--sent); background: rgba(47, 127, 221, .10); }
+.mark.pending { background: rgba(31, 95, 191, .28); }
+.mark.region.pending { border: 2px dashed var(--accent); background: rgba(31, 95, 191, .10); }
+.mark.focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.badge { position: absolute; transform: translate(-50%, -100%); min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; font: 600 11px/18px var(--ui); color: #fff; text-align: center; pointer-events: auto; cursor: pointer; }
+.badge.open { background: #b98700; } .badge.sent { background: var(--sent); }
+.draft { position: absolute; border: 2px dashed var(--accent); background: rgba(31, 95, 191, .10); z-index: 4; pointer-events: none; }
+
+#chip { position: absolute; z-index: 6; transform: translateX(-50%); padding: 3px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.28); white-space: nowrap;
+  user-select: none; -webkit-user-select: none; }
+#chip button { font: 600 12px/1.4 var(--ui); padding: 3px 10px; }
+#pop { position: fixed; z-index: 20; width: min(320px, calc(100vw - 24px)); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 10px; display: none; }
+#pop .what { color: var(--muted); font-size: 12px; margin-bottom: 6px; max-height: 3.2em; overflow: hidden; }
+#pop textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; color: var(--ink);
+  background: var(--desk); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+#pop .row { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 8px; }
+#pop .hint { margin-right: auto; color: var(--muted); font-size: 11px; }
+
+#side { position: relative; flex: none; width: 300px; min-width: 180px; max-width: 75vw; border-left: 1px solid var(--line);
+  background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+#grip { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 16; touch-action: none; }
+#grip::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .12s; }
+#grip:hover::after, body.resizing #grip::after { background: var(--accent); }
+body.resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+body.resizing .textLayer { pointer-events: none; }
+#side.hidden { display: none; }
+#side h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+  margin: 0; padding: 10px 12px 6px; }
+#list { overflow: auto; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.c { border: 1px solid var(--line); border-left: 4px solid var(--open); border-radius: 6px; padding: 8px 9px; cursor: pointer; }
+.c.sent { border-left-color: var(--sent); } .c.done { border-left-color: var(--done); opacity: .75; }
+.c.focus { outline: 2px solid var(--accent); }
+.c .top { display: flex; gap: 6px; align-items: baseline; color: var(--muted); font-size: 11px; }
+.c .top b { color: var(--ink); }
+.c .quote { color: var(--muted); font-size: 12px; margin: 3px 0; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.c .note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.c .reply { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--muted); white-space: pre-wrap; }
+.c .src { font: 11px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+.c .acts { display: flex; gap: 6px; margin-top: 6px; }
+.c .acts button { padding: 1px 7px; font-size: 11px; }
+.c img { max-width: 100%; border: 1px solid var(--line); border-radius: 4px; margin-top: 4px; display: block; }
+#empty { color: var(--muted); padding: 4px 12px 12px; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--desk);
+  padding: 8px 14px; border-radius: 8px; display: none; z-index: 30; max-width: 90vw; }
+@media (max-width: 700px) { #side { position: fixed; right: 0; top: 0; bottom: 0; z-index: 15; box-shadow: -6px 0 20px rgba(0,0,0,.3); } }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="doc">LaTeX Preview</span>
+  <span id="tabs" role="tablist" aria-label="Documents" hidden></span>
+  <span id="status" class="compiling"><span class="dot"></span><span id="statustext">Starting…</span></span>
+  <span class="grow"></span>
+  <span class="group" role="group" aria-label="Highlight tool">
+    <button id="mText" class="on" title="Select text to comment on it">Text</button>
+    <button id="mBox" title="Drag a box over anything: a plot, an equation, a table. Shortcut: hold Option and drag.">Box</button>
+  </span>
+  <span class="group">
+    <button id="zout" aria-label="Zoom out">−</button><span id="zoomval">fit</span><button id="zin" aria-label="Zoom in">+</button>
+    <button id="zfit" title="Fit page width">Fit</button>
+  </span>
+  <button id="toggleSide">Comments <span id="count"></span></button>
+  <button id="send" class="primary" disabled>Send to Claude</button>
+</div>
+<div id="errors"></div>
+<div id="main">
+  <div id="scroll"><div id="pages"></div></div>
+  <aside id="side" class="hidden">
+    <div id="grip" role="separator" aria-orientation="vertical" aria-label="Drag to resize the comments panel" title="Drag to resize"></div>
+    <h2>Comments</h2>
+    <div id="empty">Select text and press Comment, or switch to Box and drag over a plot, then write what you want changed. Press Send to Claude when you are done.</div>
+    <div id="list"></div>
+  </aside>
+</div>
+<div id="pop">
+  <div class="what" id="popwhat"></div>
+  <textarea id="note" placeholder="What should change here?"></textarea>
+  <div class="row"><span class="hint">Enter to save · Shift+Enter for a new line</span>
+    <button id="cancel">Cancel</button><button id="save" class="primary">Save</button></div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  function loadScript(src) {
+    return new Promise(function (ok, fail) {
+      var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+    });
+  }
+  // Prefer the copy of PDF.js on this machine (TeX Live ships one); fall back to the CDN.
+  loadScript("/vendor/pdf.js").then(function () { return "/vendor/pdf.worker.min.js"; })
+    .catch(function () { return loadScript(CDN + "pdf.min.js").then(function () { return CDN + "pdf.worker.min.js"; }); })
+    .then(start)
+    .catch(function () {
+      $("statustext").textContent = "Could not load the PDF viewer library.";
+      $("status").className = "error";
+    });
+
+function start(workerSrc) {
+  var pdfjs = window.pdfjsLib || window["pdfjs-dist/build/pdf"];
+  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  var OLD = parseFloat(pdfjs.version) < 2.1;   // 2.0 takes getViewport(scale); later versions take an object
+  function viewport(page, scale) { return OLD ? page.getViewport(scale) : page.getViewport({ scale: scale }); }
+
+  // One server can hold several documents. Each gets a tab and its own "view": its pages, zoom and scroll position.
+  var S = { docs: [], cur: null, views: {}, commentsVersion: -1, zoom: null, fit: true, comments: [],
+            boxmode: false, pending: null, focus: null };
+  var scroller = $("scroll"), pagesEl = $("pages");
+  var TABKEY = "latexPreview.tab." + location.host;
+  function enc(x) { return encodeURIComponent(x == null ? "" : x); }
+  function view(id) {
+    if (!S.views[id]) {
+      var el = document.createElement("div"); el.className = "docpages";
+      el.style.display = id === S.cur ? "" : "none";
+      pagesEl.appendChild(el);
+      S.views[id] = { id: id, el: el, version: -1, pdf: null, pages: [], scale: null, key: null, token: 0,
+                      scrollTop: 0, pendingScroll: null };
+    }
+    return S.views[id];
+  }
+  function V() { return S.cur == null ? null : view(S.cur); }
+  function pagesNow() { var v = V(); return v ? v.pages : []; }
+  function docOf(c) { return c.doc != null ? c.doc : (S.docs.length ? S.docs[0].id : S.cur); }   // old comments: first document
+  function mine() { return S.comments.filter(function (c) { return docOf(c) === S.cur; }); }
+  function openCount(id) { return S.comments.filter(function (c) { return c.status === "open" && docOf(c) === id; }).length; }
+  function renderKey() { return S.fit || !S.zoom ? "fit:" + scroller.clientWidth : "z:" + S.zoom; }
+
+  function api(method, path, body) {
+    return fetch(path, { method: method, headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined }).then(function (r) { return r.json(); });
+  }
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.style.display = "block";
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.style.display = "none"; }, 3200);
+  }
+
+  // ---------- rendering ----------
+  function fitScale(page) {
+    var w = scroller.clientWidth - 28;
+    return Math.max(0.4, Math.min(2.2, w / viewport(page, 1).width));
+  }
+  function loadPdf(v, version) {
+    var token = ++v.token;
+    var keep = (v === V() && v.pages.length && scroller.scrollHeight > 0) ? scroller.scrollTop / scroller.scrollHeight : null;
+    return pdfjs.getDocument({ url: "/pdf?doc=" + enc(v.id) + "&v=" + version }).promise.then(function (pdf) {
+      if (token !== v.token) return;
+      v.pdf = pdf;
+      return renderAll(v, token, keep);
+    }).catch(function () { /* PDF not ready yet; the next poll retries */ v.version = -1; });
+  }
+  function renderAll(v, token, keepRatio) {
+    var pdf = v.pdf, jobs = [], frag = document.createDocumentFragment(), pages = [];
+    for (var n = 1; n <= pdf.numPages; n++) jobs.push(pdf.getPage(n));
+    return Promise.all(jobs).then(function (list) {
+      if (token !== v.token) return;
+      var key = renderKey(), scale = (S.fit || !S.zoom) ? fitScale(list[0]) : S.zoom;
+      var dpr = window.devicePixelRatio || 1;
+      var work = list.map(function (page, i) {
+        var vp = viewport(page, scale), base = viewport(page, 1);
+        var el = document.createElement("div"); el.className = "page"; el.dataset.page = i + 1;
+        el.style.width = vp.width + "px"; el.style.height = vp.height + "px";
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.floor(vp.width * dpr); canvas.height = Math.floor(vp.height * dpr);
+        canvas.style.width = vp.width + "px"; canvas.style.height = vp.height + "px";
+        var tl = document.createElement("div"); tl.className = "textLayer";
+        tl.style.setProperty("--scale-factor", vp.scale);
+        var marks = document.createElement("div"); marks.className = "marks";
+        var no = document.createElement("div"); no.className = "pageno"; no.textContent = "Page " + (i + 1);
+        el.appendChild(canvas); el.appendChild(tl); el.appendChild(marks); el.appendChild(no);
+        frag.appendChild(el);
+        pages.push({ el: el, canvas: canvas, marks: marks, tl: tl, w: base.width, h: base.height, dpr: dpr });
+        var ctx = canvas.getContext("2d");
+        var job = { canvasContext: ctx, viewport: vp }; if (dpr !== 1) job.transform = [dpr, 0, 0, dpr, 0, 0];
+        var draw = page.render(job).promise;
+        var text = page.getTextContent().then(function (tc) {
+          return pdfjs.renderTextLayer({ textContent: tc, textContentSource: tc, container: tl, viewport: vp, textDivs: [] }).promise;
+        });
+        return Promise.all([draw, text]);
+      });
+      return Promise.all(work).then(function () {
+        if (token !== v.token) return;
+        if (v !== V()) { v.version = -1; return; }      // the reader switched tabs meanwhile: draw it again on return
+        v.el.replaceChildren(frag);
+        v.pages = pages; v.scale = scale; v.key = key;
+        $("zoomval").textContent = S.fit ? "fit" : Math.round(scale * 100) + "%";
+        if (keepRatio != null) scroller.scrollTop = keepRatio * scroller.scrollHeight;
+        else if (v.pendingScroll != null) scroller.scrollTop = v.pendingScroll;
+        v.pendingScroll = null;
+        drawMarks(); placePop();
+      });
+    });
+  }
+
+  // ---------- tabs ----------
+  var tabSig = "";
+  function renderTabs() {
+    var tabs = $("tabs"), many = S.docs.length > 1;
+    var sig = JSON.stringify([S.cur, S.docs.map(function (d) { return [d.id, d.title, d.status, openCount(d.id)]; })]);
+    if (sig === tabSig) return;
+    tabSig = sig;
+    tabs.hidden = !many; $("doc").hidden = many;
+    tabs.replaceChildren();
+    if (!many) return;
+    S.docs.forEach(function (d) {
+      var b = document.createElement("button"), on = d.id === S.cur;
+      b.className = "tab" + (on ? " on" : ""); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", on ? "true" : "false");
+      var dot = document.createElement("span");
+      dot.className = "dot" + (d.status === "ok" ? "" : d.status === "error" ? " error" : " compiling");
+      var name = document.createElement("span"); name.textContent = d.title;
+      b.appendChild(dot); b.appendChild(name);
+      var n = openCount(d.id);
+      if (n) { var badge = document.createElement("span"); badge.className = "n"; badge.textContent = n; b.appendChild(badge); }
+      b.title = d.id + (d.status === "error" ? " · LaTeX error" : d.status === "ok" ? "" : " · compiling")
+        + (n ? " · " + n + " comment" + (n === 1 ? "" : "s") + " not sent" : "");
+      b.onclick = function () { activate(d.id); };
+      tabs.appendChild(b);
+    });
+  }
+  function activate(id) {
+    if (id === S.cur) return;
+    closePop();
+    var old = V();
+    if (old) { old.scrollTop = scroller.scrollTop; old.el.style.display = "none"; }
+    S.cur = id; S.focus = null;
+    var v = view(id); v.el.style.display = "";
+    if (v.pages.length) { scroller.scrollTop = v.scrollTop || 0; v.pendingScroll = null; }
+    else v.pendingScroll = v.scrollTop || 0;
+    try { localStorage.setItem(TABKEY, id); } catch (e) {}
+    if (v.scale) $("zoomval").textContent = S.fit ? "fit" : Math.round(v.scale * 100) + "%";
+    if (v.pages.length && v.pdf && v.key !== renderKey()) rerender();   // the pane was resized or zoomed while this tab was hidden
+    renderTabs(); drawMarks(); drawList(); poll();
+  }
+
+  // ---------- comments on the page ----------
+  function drawMarks() {
+    var pages = pagesNow();
+    pages.forEach(function (p) { p.marks.replaceChildren(); });
+    mine().forEach(function (c) {
+      if (c.status === "done") return;
+      var p = pages[c.page - 1]; if (!p || !c.rects || !c.rects.length) return;
+      c.rects.forEach(function (r) {
+        var m = document.createElement("div");
+        m.className = "mark " + c.status + (c.kind === "region" ? " region" : "") + (S.focus === c.id ? " focus" : "");
+        m.style.left = r.x * 100 + "%"; m.style.top = r.y * 100 + "%";
+        m.style.width = r.w * 100 + "%"; m.style.height = r.h * 100 + "%";
+        p.marks.appendChild(m);
+      });
+      var r0 = c.rects[0], b = document.createElement("div");
+      b.className = "badge " + c.status; b.textContent = c.id;
+      b.style.left = r0.x * 100 + "%"; b.style.top = r0.y * 100 + "%";
+      b.title = c.note; b.onclick = function () { focusComment(c.id, false); };
+      p.marks.appendChild(b);
+    });
+    var pd = S.pending, pp = pd && pages[pd.page - 1];      // the passage the open comment box is about
+    if (pp) pd.rects.forEach(function (r) {
+      var m = document.createElement("div"); m.className = "mark pending" + (pd.kind === "region" ? " region" : "");
+      m.style.left = r.x * 100 + "%"; m.style.top = r.y * 100 + "%";
+      m.style.width = r.w * 100 + "%"; m.style.height = r.h * 100 + "%";
+      pp.marks.appendChild(m);
+    });
+  }
+  function drawList() {
+    var list = $("list"); list.replaceChildren();
+    var open = S.comments.filter(function (c) { return c.status === "open"; }).length;   // all tabs: Send sends them all
+    var order = { open: 0, sent: 1, done: 2 }, here = mine();
+    here.slice().sort(function (a, b) { return order[a.status] - order[b.status] || a.id - b.id; }).forEach(function (c) {
+      var d = document.createElement("div"); d.className = "c " + c.status + (S.focus === c.id ? " focus" : "");
+      var label = c.status === "open" ? "not sent" : c.status === "sent" ? "sent to Claude" : "done";
+      var top = document.createElement("div"); top.className = "top";
+      top.innerHTML = "<b>#" + c.id + "</b><span>page " + c.page + "</span><span>" + label + "</span>";
+      d.appendChild(top);
+      if (c.text) { var q = document.createElement("div"); q.className = "quote"; q.textContent = "“" + c.text + "”"; d.appendChild(q); }
+      else if (c.crop && c.kind === "region") { var im = document.createElement("img"); im.src = "/crop/" + c.id + ".png"; im.alt = "Highlighted area"; d.appendChild(im); }
+      var n = document.createElement("div"); n.className = "note"; n.textContent = c.note || "(no text)"; d.appendChild(n);
+      if (c.reply) { var r = document.createElement("div"); r.className = "reply"; r.textContent = "Claude: " + c.reply; d.appendChild(r); }
+      if (c.source && c.source.file) { var s = document.createElement("div"); s.className = "src"; s.textContent = c.source.file + ":" + c.source.line; d.appendChild(s); }
+      if (c.status !== "done") {
+        var acts = document.createElement("div"); acts.className = "acts";
+        var del = document.createElement("button"); del.textContent = "Delete";
+        del.onclick = function (e) { e.stopPropagation(); api("DELETE", "/api/comments/" + c.id).then(loadComments); };
+        acts.appendChild(del); d.appendChild(acts);
+      }
+      d.onclick = function () { focusComment(c.id, true); };
+      list.appendChild(d);
+    });
+    $("empty").style.display = here.length ? "none" : "block";
+    $("count").textContent = here.filter(function (c) { return c.status !== "done"; }).length || "";
+    renderTabs();
+    $("send").disabled = open === 0;
+    $("send").textContent = open ? "Send " + open + " to Claude" : "Send to Claude";
+  }
+  function focusComment(id, scrollPage) {
+    S.focus = id; drawMarks(); drawList();
+    var c = S.comments.find(function (x) { return x.id === id; }); if (!c) return;
+    showSide();
+    var p = pagesNow()[c.page - 1];
+    if (scrollPage && p && c.rects && c.rects.length) {
+      scroller.scrollTo({ top: p.el.offsetTop + c.rects[0].y * p.el.offsetHeight - scroller.clientHeight / 3, behavior: "smooth" });
+    }
+  }
+  function loadComments() {
+    return api("GET", "/api/comments").then(function (list) { S.comments = list; drawMarks(); drawList(); });
+  }
+
+  // ---------- making a comment ----------
+  function pageOf(node) {
+    var el = node && (node.nodeType === 1 ? node : node.parentElement);
+    el = el && el.closest(".page"); if (!el) return null;
+    return pagesNow()[parseInt(el.dataset.page, 10) - 1] ? { index: parseInt(el.dataset.page, 10) - 1 } : null;
+  }
+  function mergeRects(rects) {            // join pieces on the same line
+    rects.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var out = [];
+    rects.forEach(function (r) {
+      var last = out[out.length - 1];
+      if (last && Math.abs(last.y - r.y) < last.h * 0.6 && r.x <= last.x + last.w + 0.01) {
+        var right = Math.max(last.x + last.w, r.x + r.w), top = Math.min(last.y, r.y), bottom = Math.max(last.y + last.h, r.y + r.h);
+        last.w = right - last.x; last.y = top; last.h = bottom - top;
+      } else out.push(r);
+    });
+    return out;
+  }
+  function crop(p, rects) {
+    var x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    rects.forEach(function (r) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); });
+    var pad = 0.012; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(1, x1 + pad); y1 = Math.min(1, y1 + pad);
+    var sx = x0 * p.canvas.width, sy = y0 * p.canvas.height, sw = (x1 - x0) * p.canvas.width, sh = (y1 - y0) * p.canvas.height;
+    if (sw < 2 || sh < 2) return null;
+    var k = Math.min(1, 1400 / sw), c = document.createElement("canvas");
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    c.getContext("2d").drawImage(p.canvas, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    try { return c.toDataURL("image/png"); } catch (e) { return null; }
+  }
+  function textInside(p, rect) {
+    var box = p.el.getBoundingClientRect(), parts = [];
+    var L = box.left + rect.x * box.width, T = box.top + rect.y * box.height, R = L + rect.w * box.width, B = T + rect.h * box.height;
+    p.tl.querySelectorAll("span, div").forEach(function (s) {
+      if (s.children.length || !s.textContent.trim()) return;
+      var b = s.getBoundingClientRect(), cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+      if (cx >= L && cx <= R && cy >= T && cy <= B) parts.push(s.textContent);
+    });
+    return parts.join(" ").replace(/\s+/g, " ").trim();
+  }
+  // The comments panel is closed until a comment is being written (or the Comments button is pressed).
+  function showSide() {
+    if (!$("side").classList.contains("hidden")) return;
+    $("side").classList.remove("hidden"); if (S.fit) rerender();
+  }
+  function openPop(pending) {
+    S.pending = pending;
+    var pop = $("pop"), d = document.querySelector(".draft"); if (d) d.remove();
+    $("popwhat").textContent = pending.text ? "“" + pending.text.slice(0, 160) + (pending.text.length > 160 ? "…" : "") + "”"
+      : "Boxed area on page " + pending.page;
+    $("note").value = "";
+    pop.style.display = "block";
+    showSide(); drawMarks(); placePop();
+    $("note").focus();
+  }
+  // Put the comment box just under its passage (above when there is no room). Runs again after every re-render,
+  // because opening the panel re-fits the page and the passage moves.
+  function placePop() {
+    var pd = S.pending, p = pd && pagesNow()[pd.page - 1]; if (!p) return;
+    var pop = $("pop"), box = p.el.getBoundingClientRect(), area = scroller.getBoundingClientRect();
+    var l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    pd.rects.forEach(function (q) { l = Math.min(l, q.x); r = Math.max(r, q.x + q.w); t = Math.min(t, q.y); b = Math.max(b, q.y + q.h); });
+    var cx = box.left + (l + r) / 2 * box.width, top = box.top + t * box.height, bottom = box.top + b * box.height;
+    var w = pop.offsetWidth, h = pop.offsetHeight, right = Math.max(w + 16, Math.min(window.innerWidth, area.right));
+    pop.style.left = Math.max(8, Math.min(right - w - 8, cx - w / 2)) + "px";
+    var y = bottom + 10 + h <= window.innerHeight - 8 ? bottom + 10 : top - h - 10;
+    pop.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, y)) + "px";
+  }
+  function closePop() {
+    var had = S.pending;
+    $("pop").style.display = "none"; S.pending = null;
+    var d = document.querySelector(".draft"); if (d) d.remove();
+    if (had) drawMarks();
+    var sel = window.getSelection(); if (sel) sel.removeAllRanges();
+  }
+  function savePending() {
+    var pd = S.pending, note = $("note").value.trim();
+    if (!pd) return;
+    if (!note) { $("note").focus(); return; }
+    var p = pagesNow()[pd.page - 1];
+    api("POST", "/api/comments", { doc: S.cur, page: pd.page, rects: pd.rects, text: pd.text, note: note, kind: pd.kind,
+      page_w: p.w, page_h: p.h, crop: crop(p, pd.rects) }).then(function (c) {
+      closePop(); S.focus = c.id; return loadComments();
+    }).then(function () { toast("Saved. Press Send to Claude when you are ready."); });
+  }
+
+  // Selecting text only offers a small "Comment" button next to the selection. The comment box opens when it is
+  // pressed, so text can be selected (to read, to copy) without a box appearing each time.
+  var chip = document.createElement("div"), chipPending = null;
+  chip.id = "chip"; chip.innerHTML = '<button class="primary" title="Write a comment on the selected text">Comment</button>';
+  function showChip(pending, p, clientX, clientY) {
+    var box = p.el.getBoundingClientRect(), top = Infinity, bottom = -Infinity;
+    pending.rects.forEach(function (r) { top = Math.min(top, r.y); bottom = Math.max(bottom, r.y + r.h); });
+    top *= box.height; bottom *= box.height;
+    chipPending = pending; p.el.appendChild(chip);
+    var w = chip.offsetWidth, h = chip.offsetHeight, my = clientY - box.top;
+    // Sit just outside the selection, on the side where the mouse was released.
+    var above = (Math.abs(my - top) < Math.abs(my - bottom) && top - h - 6 >= 0) || bottom + h + 6 > box.height;
+    chip.style.left = Math.max(w / 2 + 4, Math.min(box.width - w / 2 - 4, clientX - box.left)) + "px";
+    chip.style.top = (above ? top - h - 6 : bottom + 6) + "px";
+  }
+  function hideChip() { chip.remove(); chipPending = null; }
+  chip.addEventListener("mousedown", function (e) { e.preventDefault(); e.stopPropagation(); });   // keep the selection
+  chip.addEventListener("click", function () {
+    if (!chipPending) return;
+    var pd = chipPending;
+    hideChip(); openPop(pd);
+  });
+  document.addEventListener("mousedown", hideChip);
+  document.addEventListener("selectionchange", function () {
+    var sel = window.getSelection();
+    if (chipPending && (!sel || sel.isCollapsed)) hideChip();
+  });
+
+  // text selection
+  document.addEventListener("mouseup", function (e) {
+    if (S.boxmode || drag || resizing || justResized || e.target.closest("#pop") || e.target.closest("#chip") || e.target.closest("#bar") || e.target.closest("#side")) return;
+    setTimeout(function () {
+      var sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+      var range = sel.getRangeAt(0), pg = pageOf(range.startContainer);
+      if (!pg) return;
+      var p = pagesNow()[pg.index], box = p.el.getBoundingClientRect(), rects = [];
+      Array.prototype.forEach.call(range.getClientRects(), function (r) {
+        if (r.width < 1 || r.height < 1) return;
+        if (r.bottom < box.top || r.top > box.bottom) return;       // keep to the first page of the selection
+        rects.push({ x: (r.left - box.left) / box.width, y: (r.top - box.top) / box.height, w: r.width / box.width, h: r.height / box.height });
+      });
+      rects = mergeRects(rects);
+      var text = sel.toString().replace(/\s+/g, " ").trim();
+      if (!rects.length || !text) return;
+      showChip({ kind: "text", page: pg.index + 1, rects: rects, text: text }, p, e.clientX, e.clientY);
+    }, 0);
+  });
+
+  // box drawing (Box mode, or hold Option/Alt in Text mode)
+  var drag = null;
+  pagesEl.addEventListener("mousedown", function (e) {
+    if (!(S.boxmode || e.altKey) || e.button !== 0) return;
+    var el = e.target.closest(".page"); if (!el) return;
+    e.preventDefault(); closePop();
+    var d = document.createElement("div"); d.className = "draft"; el.appendChild(d);
+    drag = { el: el, d: d, x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener("mousemove", function (e) {
+    if (!drag) return;
+    var b = drag.el.getBoundingClientRect();
+    var x0 = Math.max(b.left, Math.min(drag.x, e.clientX)), x1 = Math.min(b.right, Math.max(drag.x, e.clientX));
+    var y0 = Math.max(b.top, Math.min(drag.y, e.clientY)), y1 = Math.min(b.bottom, Math.max(drag.y, e.clientY));
+    drag.d.style.left = (x0 - b.left) + "px"; drag.d.style.top = (y0 - b.top) + "px";
+    drag.d.style.width = Math.max(0, x1 - x0) + "px"; drag.d.style.height = Math.max(0, y1 - y0) + "px";
+    drag.rect = { x: (x0 - b.left) / b.width, y: (y0 - b.top) / b.height, w: (x1 - x0) / b.width, h: (y1 - y0) / b.height };
+  });
+  window.addEventListener("mouseup", function (e) {
+    if (!drag) return;
+    var g = drag; drag = null;
+    if (!g.rect || g.rect.w * g.el.offsetWidth < 6 || g.rect.h * g.el.offsetHeight < 6) { g.d.remove(); return; }
+    var idx = parseInt(g.el.dataset.page, 10) - 1, p = pagesNow()[idx];
+    openPop({ kind: "region", page: idx + 1, rects: [g.rect], text: textInside(p, g.rect) });
+  });
+
+  // ---------- resize the comments panel by dragging its left edge ----------
+  var resizing = false, justResized = false, side = $("side");
+  function setSideWidth(px) {
+    var w = Math.max(180, Math.min(Math.round(window.innerWidth * 0.75), Math.round(px)));
+    side.style.width = w + "px"; return w;
+  }
+  try { var savedW = parseInt(localStorage.getItem("latexPreview.sideWidth"), 10); if (savedW) setSideWidth(savedW); } catch (e) {}
+  $("grip").addEventListener("mousedown", function (e) {
+    if (e.button !== 0) return;
+    e.preventDefault(); closePop(); resizing = true; document.body.classList.add("resizing");
+  });
+  window.addEventListener("mousemove", function (e) {
+    if (resizing) setSideWidth(window.innerWidth - e.clientX);
+  });
+  window.addEventListener("mouseup", function () {
+    if (!resizing) return;
+    resizing = false; justResized = true; setTimeout(function () { justResized = false; }, 50);
+    document.body.classList.remove("resizing");
+    try { localStorage.setItem("latexPreview.sideWidth", parseInt(side.style.width, 10)); } catch (e) {}
+    if (S.fit) rerender();
+  });
+  $("grip").addEventListener("dblclick", function () {
+    setSideWidth(300); try { localStorage.removeItem("latexPreview.sideWidth"); } catch (e) {}
+    if (S.fit) rerender();
+  });
+
+  // ---------- controls ----------
+  function setMode(box) {
+    S.boxmode = box; document.body.classList.toggle("boxmode", box);
+    $("mBox").classList.toggle("on", box); $("mText").classList.toggle("on", !box);
+  }
+  $("mText").onclick = function () { setMode(false); };
+  $("mBox").onclick = function () { setMode(true); };
+  $("save").onclick = savePending;
+  $("cancel").onclick = closePop;
+  $("note").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); savePending(); }
+    if (e.key === "Escape") closePop();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { hideChip(); closePop(); } });
+  $("toggleSide").onclick = function () { $("side").classList.toggle("hidden"); if (S.fit) rerender(); };
+  $("send").onclick = function () {
+    api("POST", "/api/send").then(function (r) {
+      var n = r.sent.length, what = n + " comment" + (n === 1 ? "" : "s");
+      toast(!n ? "Nothing new to send." : S.listening ? "Sent " + what + " to Claude."
+        : "Saved " + what + " for Claude. Claude will pick them up with your next message in the chat.");
+      return loadComments();
+    });
+  };
+  function rerender() { var v = V(); if (v && v.pdf) renderAll(v, ++v.token, scroller.scrollTop / Math.max(1, scroller.scrollHeight)); }
+  function curScale() { var v = V(); return (v && v.scale) || S.zoom || 1; }
+  $("zin").onclick = function () { S.zoom = Math.min(3, curScale() * 1.15); S.fit = false; rerender(); };
+  $("zout").onclick = function () { S.zoom = Math.max(0.3, curScale() / 1.15); S.fit = false; rerender(); };
+  $("zfit").onclick = function () { S.fit = true; rerender(); };
+  var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (S.fit) rerender(); }, 200); });
+
+  // ---------- live updates ----------
+  function poll() {
+    api("GET", "/api/state?doc=" + enc(S.cur)).then(function (s) {
+      // A server without tabs (older version) answers without "docs": treat it as one document.
+      var docs = s.docs || [{ id: "", title: s.title, status: s.status, version: s.version, pages: s.pages }];
+      var here = s.docs ? s.doc : "";
+      function known(id) { return docs.some(function (d) { return d.id === id; }); }
+      S.docs = docs;
+      if (S.cur == null) {
+        var saved = null; try { saved = localStorage.getItem(TABKEY); } catch (e) {}
+        S.cur = saved != null && known(saved) ? saved : here;
+        view(S.cur);
+        if (S.cur !== here) { renderTabs(); return poll(); }
+      } else if (!known(S.cur)) {            // the server was restarted with other documents
+        var gone = V(); gone.el.style.display = "none";
+        S.cur = here; view(here).el.style.display = "";
+      }
+      renderTabs();
+      if (here !== S.cur) return;            // an answer for a tab the reader has already left
+      S.listening = !!s.listening;
+      document.title = s.title + " · LaTeX Preview";
+      $("doc").textContent = s.title;
+      var st = $("status"), txt = $("statustext");
+      st.className = s.status === "ok" ? "" : s.status === "error" ? "error" : "compiling";
+      var when = s.compiled_at ? s.compiled_at.split(" ")[1].slice(0, 5) : "";
+      txt.textContent = s.status === "ok" ? (s.pages || "?") + (s.pages === 1 ? " page" : " pages") + " · compiled " + when
+        : s.status === "error" ? "LaTeX error · showing the last good version" : "Compiling…";
+      var err = $("errors");
+      if (s.status === "error" && s.errors.length) {
+        err.style.display = "block";
+        err.textContent = s.errors.map(function (e) { return (e.file ? e.file + ":" + e.line + "  " : "") + e.message; }).join("\n");
+      } else err.style.display = "none";
+      var v = V();
+      if (s.version > 0 && s.version !== v.version) { v.version = s.version; loadPdf(v, s.version); }
+      if (s.comments_version !== S.commentsVersion) { S.commentsVersion = s.comments_version; loadComments(); }
+    }).catch(function () {
+      $("status").className = "error"; $("statustext").textContent = "Preview server is not running";
+    });
+  }
+  poll(); setInterval(poll, 1000);
+}
+})();
+</script>
+</body>
+</html>
