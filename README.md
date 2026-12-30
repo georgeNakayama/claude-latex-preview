@@ -10,6 +10,7 @@ picture of the marked area, edits the `.tex`, and replies under your comment.
 - Works with any LaTeX project: papers, theses, CVs, Beamer slides.
 - Several documents at once (a paper and its supplement), one tab each.
 - LaTeX errors are shown with file and line while the last good PDF stays on screen.
+- Light and dark mode: it follows your device, and a button in the top bar switches it.
 - One Python file and one HTML file. Standard library only. The server listens on your own machine only.
 
 ## Install with one prompt
